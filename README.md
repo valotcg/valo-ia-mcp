@@ -14,6 +14,7 @@
 - Graded and raw in the same call: eBay medians for PSA 9 and PSA 10 over 30 and 90 days next to the raw price, plus PSA and CCC populations by grade, to decide whether a card is worth grading.
 - Ready-made answers: `price_summary` returns a recommended price with its reliability and recent change, `top_movers` and `top_priced` rank a whole set, `compare_prices` lines up ten cards side by side.
 - Built for tooling: 16 read-only, idempotent tools, credit metering in the response, errors never billed, free Sandbox key to try.
+- For collectors too: with Valo.IA Connect, a ValoTCG user links their own account by OAuth and the assistant reads, and with their consent edits, their wallets, wishlists and binders (see below).
 
 - **Endpoint:** `https://api.valotcg.com/mcp` (Streamable HTTP, stateless, JSON responses)
 - **Registry name:** `com.valotcg/valo-ia`
@@ -76,6 +77,29 @@ All 16 tools are read-only and idempotent. Each call is metered in Valo.Data cre
 | `scan_card` | Recognise a card from a photo and return its Valo.Data ids (keys with the Vision scope only). |
 
 A quote that does not exist comes back with `status: "missing"` and a null amount, never an invented figure. Every price carries its source, currency and observation date; nothing is converted between currencies.
+
+## Valo.IA Connect: your own ValoTCG collection
+
+The key-based server above is for developers. **Valo.IA Connect** is the same catalogue and prices for a ValoTCG user, plus their own collection, from the assistant they already use (Claude, ChatGPT or any MCP client with OAuth). No API key and no credits: the user signs in on valotcg.com and chooses what the assistant may do.
+
+- **Endpoint:** `https://api.valotcg.com/mcp/connect` (Streamable HTTP, OAuth 2.1)
+- **Claude:** ValoTCG is in the connectors directory. **Setup for other clients:** <https://valotcg.com/developers/ia#connect>
+- **Access is granted per scope**, and `tools/list` only shows the tools of the scopes granted.
+
+| Scope | Tools |
+| --- | --- |
+| `catalog:read` | The catalogue and price tools listed above (without `scan_card` and `get_cards_batch`), plus `resolve_items`, which matches a list of cards and sealed products (a pasted list, a CSV file read by the assistant) to catalogue ids. |
+| `collection:read` | `portfolio_summary`, `list_wallets`, `wallet_cards`, `wishlist_items`, `list_binders`, `collection_completion`, `grading_profitability`. |
+| `collection:write` | `collection_items`, then `create_collection` (a new wallet, wishlist or binder), `wallet_add_items`, `wallet_update_items`, `wallet_move_items`, `wallet_remove_items`, `wishlist_add_items`, `wishlist_remove_items`, `undo_batch`. |
+
+How writes work:
+
+- `collection:write` is never granted by default. The user grants it separately, and it is reserved for the Valo Pro and Valo Pro+ plans of the app.
+- Every write tool runs as a dry run first (`dry_run` defaults to `true`) and returns a recap. The assistant shows that recap, and only calls again with `dry_run=false` once the user has confirmed.
+- Each confirmed write returns a `batch_id`; `undo_batch` reverts it for 30 days.
+- The limits of the app apply (number of wallets, wishlists and binders per plan).
+
+Example: *"Here is my inventory as a CSV: create a wallet called Pokémon 151 and add everything to it."* The assistant calls `resolve_items`, then `create_collection` and `wallet_add_items`, each confirmed by the user.
 
 ## Behaviour and limits
 
